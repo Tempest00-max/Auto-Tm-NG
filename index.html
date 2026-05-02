@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Auto-Tm NG | Autonomous GNSS-Meteorology Suite</title>
+    <meta name="description"
+        content="High-precision Precipitable Water Vapor (PWV) analysis for Nigeria using regionally optimized Tm models.">
+    <meta name="author" content="Pandora Admin">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background: radial-gradient(at 0% 0%, #0f172a 0, transparent 50%),
+                radial-gradient(at 50% 0%, #1e1b4b 0, transparent 50%),
+                radial-gradient(at 100% 0%, #083344 0, transparent 50%);
+            background-color: #020617;
+            background-attachment: fixed;
+            color: #f8fafc;
+            min-height: 100vh;
+        }
+
+        .glass {
+            background: rgba(255, 255, 255, 0.03);
+            backdrop-filter: blur(20px) saturate(180%);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+        }
+
+        .btn-vibrant {
+            background: linear-gradient(135deg, #06b6d4 0%, #3b82f6 50%, #8b5cf6 100%);
+            color: white;
+            transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+            border: none;
+            box-shadow: 0 10px 20px rgba(59, 130, 246, 0.3);
+        }
+
+        .btn-vibrant:hover {
+            transform: translateY(-3px) scale(1.02);
+            filter: brightness(1.15);
+            box-shadow: 0 20px 40px rgba(59, 130, 246, 0.5);
+        }
+
+        .btn-vibrant:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .input-box {
+            background: rgba(0, 0, 0, 0.3);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            color: #ffffff;
+            outline: none;
+            transition: all 0.3s ease;
+        }
+
+        .input-box:focus {
+            border-color: #06b6d4;
+            background: rgba(0, 0, 0, 0.5);
+            box-shadow: 0 0 20px rgba(6, 182, 212, 0.2);
+        }
+
+        #map {
+            height: 550px;
+            border-radius: 2.5rem;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            box-shadow: 0 30px 60px -12px rgba(0, 0, 0, 0.7);
+            z-index: 1;
+        }
+
+        .gradient-text {
+            background: linear-gradient(to right, #ffffff, #94a3b8);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .spinner {
+            animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin {
+            from {
+                transform: rotate(0deg);
+            }
+
+            to {
+                transform: rotate(360deg);
+            }
+        }
+    </style>
+</head>
+
+<body class="p-4 md:p-10">
+
+    <header class="max-w-7xl mx-auto flex flex-col md:flex-row justify-between items-center mb-12 gap-6">
+        <div>
+            <h1 class="text-4xl font-extrabold tracking-tighter gradient-text">Auto-Tm NG</h1>
+            <p class="text-cyan-400/60 text-[10px] uppercase tracking-[0.3em] font-bold mt-1">Autonomous
+                GNSS-Meteorology Analysis Suite</p>
+        </div>
+        <div class="glass px-6 py-3 rounded-2xl flex items-center gap-3">
+            <div class="w-2 h-2 rounded-full bg-cyan-400 shadow-[0_0_10px_#22d3ee]"></div>
+            <span class="text-[10px] font-bold uppercase tracking-widest text-slate-300">Live API Synchronized</span>
+        </div>
+    </header>
+
+    <main class="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8">
+        <div class="lg:col-span-4 space-y-6">
+            <div class="glass rounded-[2.5rem] p-8">
+                <h3 class="text-cyan-500 font-bold uppercase text-[10px] tracking-[0.2em] mb-8">Atmospheric
+                    Configuration</h3>
+                <div id="floodAlert" class="hidden mb-6 p-4 rounded-2xl text-xs font-bold border"></div>
+                <div class="space-y-6">
+                    <div>
+                        <label class="block text-[10px] text-slate-400 uppercase font-bold mb-3 tracking-widest">NIGNET
+                            Station Reference</label>
+                        <select id="stationSelect"
+                            class="input-box w-full rounded-2xl p-4 text-sm font-semibold cursor-pointer">
+                            <option value="6.518,3.399">Lagos (UNIL)</option>
+                            <option value="9.076,7.398">Abuja (ABUZ)</option>
+                            <option value="12.002,8.591">Kano (KANO)</option>
+                            <option value="4.815,7.049">Port Harcourt (RECT)</option>
+                            <option value="9.613,6.556">Minna (FUTM)</option>
+                            <option value="7.377,3.947">Ibadan (IBAD)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-[10px] text-slate-400 uppercase font-bold mb-3 tracking-widest">Zenith
+                            Total Delay (ZTD) [m]</label>
+                        <input type="number" id="ztdInput" value="2.6500" step="0.0001"
+                            class="input-box w-full rounded-2xl p-4 text-sm font-mono font-bold">
+                    </div>
+                    <button id="fetchAndCalc"
+                        class="btn-vibrant w-full rounded-2xl py-5 font-extrabold uppercase text-[11px] tracking-[0.2em] flex justify-center items-center gap-2">
+                        <span>Execute Analysis</span>
+                    </button>
+                </div>
+                <div id="results" class="mt-10 pt-8 border-t border-white/5 hidden">
+                    <div class="flex justify-between items-center mb-4">
+                        <p class="text-[10px] text-cyan-400 font-bold uppercase tracking-widest">Precipitable Water</p>
+                        <span id="statusBadge"
+                            class="text-[9px] font-black px-3 py-1 rounded-full uppercase border">STABLE</span>
+                    </div>
+                    <h2 id="pwvOutput" class="text-6xl font-black text-white mb-8 tracking-tighter">--</h2>
+                    <div class="grid grid-cols-2 gap-4">
+                        <div class="bg-white/5 p-4 rounded-2xl border border-white/5">
+                            <p class="text-[9px] text-slate-500 font-bold uppercase mb-1">Weighted Tm</p>
+                            <p id="tmOutput" class="text-sm font-bold text-cyan-300">--</p>
+                        </div>
+                        <div class="bg-white/5 p-4 rounded-2xl border border-white/5">
+                            <p class="text-[9px] text-slate-500 font-bold uppercase mb-1">Surface Ps</p>
+                            <p id="psOutput" class="text-sm font-bold text-cyan-300">--</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="lg:col-span-8 space-y-8">
+            <div id="map"></div>
+            <div class="glass rounded-[2.5rem] p-8">
+                <div class="flex justify-between items-center mb-8">
+                    <h3 class="text-[10px] font-bold uppercase tracking-[0.2em] text-slate-400">Regional Dataset Logs
+                    </h3>
+                    <button onclick="downloadCSV()"
+                        class="text-[10px] font-bold bg-white/5 hover:bg-white/10 text-white px-5 py-2.5 rounded-xl border border-white/10 transition-all">Export
+                        CSV</button>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left text-[11px]">
+                        <thead>
+                            <tr class="text-cyan-500 font-bold border-b border-white/10">
+                                <th class="pb-4 px-2">STATION</th>
+                                <th class="pb-4 px-2">PWV (MM)</th>
+                                <th class="pb-4 px-2">TM (K)</th>
+                                <th class="pb-4 px-2">TS (K)</th>
+                                <th class="pb-4 px-2 text-right">PS (HPA)</th>
+                            </tr>
+                        </thead>
+                        <tbody id="historyBody" class="text-slate-300 divide-y divide-white/5"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script>
+        const API_KEY = "747a5a0d561b8b6791f7e87ba975af1f";
+        const map = L.map('map', { zoomControl: false }).setView([9.082, 8.675], 6);
+        L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png').addTo(map);
+
+        let logs = [];
+
+        function evaluateRisk(pwv) {
+            const alertBox = document.getElementById('floodAlert');
+            const badge = document.getElementById('statusBadge');
+            if (pwv > 60) {
+                alertBox.className = "mb-6 p-4 rounded-2xl text-xs font-bold bg-red-500/10 text-red-400 border-red-500/20 block animate-pulse";
+                alertBox.innerHTML = "⚠️ CRITICAL: Extreme water vapor detected. Heavy flood risk.";
+                badge.className = "text-[9px] font-black px-3 py-1 rounded-full uppercase bg-red-500 text-white border-none";
+                badge.innerText = "CRITICAL";
+            } else if (pwv > 45) {
+                alertBox.className = "mb-6 p-4 rounded-2xl text-xs font-bold bg-orange-500/10 text-orange-400 border-orange-500/20 block";
+                alertBox.innerHTML = "⚡ WARNING: High convective moisture levels monitored.";
+                badge.className = "text-[9px] font-black px-3 py-1 rounded-full uppercase bg-orange-500 text-white border-none";
+                badge.innerText = "ELEVATED";
+            } else {
+                alertBox.className = "hidden";
+                badge.className = "text-[9px] font-black px-3 py-1 rounded-full uppercase border-cyan-500/50 text-cyan-400";
+                badge.innerText = "STABLE";
+            }
+        }
+
+        document.getElementById('fetchAndCalc').addEventListener('click', async function () {
+            const btn = this;
+            const [lat, lon] = document.getElementById('stationSelect').value.split(',');
+            const ztd = parseFloat(document.getElementById('ztdInput').value);
+            const stationName = document.getElementById('stationSelect').options[document.getElementById('stationSelect').selectedIndex].text;
+
+            btn.disabled = true;
+            btn.innerHTML = `<svg class="spinner h-4 w-4 text-white" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" fill="none"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path></svg> <span>SYNCING...</span>`;
+
+            try {
+                // FIX 1: Removed invalid 'units=kelvin'. API returns Kelvin by default.
+                const res = await fetch(`https://api.openweathermap.org/data/2.5/weather?lat=${lat}&lon=${lon}&appid=${API_KEY}`);
+                const data = await res.json();
+                if (data.cod !== 200) throw new Error();
+
+                const ts = data.main.temp;   // Kelvin (default API behavior)
+                const ps = data.main.pressure;
+
+                // 1. Regional Tm (Nigeria-optimized)
+                const tm = (0.5987 * ts) + 112.7690;
+
+                // 2. Zenith Hydrostatic Delay
+                const zhd = 0.0022768 * ps;
+
+                // 3. Zenith Wet Delay
+                const zwd = ztd - zhd;
+
+                // 4. Conversion Factor (Askne & Nordius 1987) — proper SI units
+                // FIX 2: Constants converted from hPa to Pa
+                const rho = 1000;           // kg/m³
+                const rv = 461.5;           // J/(kg·K)
+                const k2p = 17.0 / 100;     // K/Pa (was K/hPa)
+                const k3 = 3.776e5 / 100;   // K²/Pa (was K²/hPa)
+
+                const pi = 1e6 / (rho * rv * ((k3 / tm) + k2p));
+                const pwv = pi * zwd * 1000;  // m → mm
+
+                document.getElementById('results').classList.remove('hidden');
+                document.getElementById('pwvOutput').textContent = pwv.toFixed(2) + " mm";
+                document.getElementById('tmOutput').textContent = tm.toFixed(2) + " K";
+                document.getElementById('psOutput').textContent = ps + " hPa";
+
+                evaluateRisk(pwv);
+
+                L.marker([lat, lon]).addTo(map).bindPopup(`<b class="text-slate-900">${stationName}: ${pwv.toFixed(2)} mm</b>`).openPopup();
+                map.flyTo([lat, lon], 9, { duration: 1.5 });
+
+                logs.unshift({ name: stationName, ts, ps, ztd, tm: tm.toFixed(2), pwv: pwv.toFixed(2) });
+                document.getElementById('historyBody').innerHTML = logs.map(r => `
+                    <tr class="hover:bg-white/5 transition-colors">
+                        <td class="py-4 px-2 font-bold">${r.name}</td>
+                        <td class="px-2 text-cyan-400 font-black">${r.pwv}</td>
+                        <td class="px-2">${r.tm}</td>
+                        <td class="px-2 text-slate-500">${r.ts}</td>
+                        <td class="px-2 text-right text-slate-500">${r.ps}</td>
+                    </tr>
+                `).join('');
+
+            } catch (e) {
+                alert("API Error: Unable to fetch live meteorological data.");
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = "<span>Execute Analysis</span>";
+            }
+        });
+
+        function downloadCSV() {
+            if (logs.length === 0) return alert("No data available to export.");
+            const head = "Station,Ts_K,Ps_hPa,ZTD_m,Tm_K,PWV_mm\n";
+            const body = logs.map(r => `${r.name},${r.ts},${r.ps},${r.ztd},${r.tm},${r.pwv}`).join("\n");
+            const blob = new Blob([head + body], { type: 'text/csv' });
+            const url = window.URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url; a.download = `AutoTm_Research_Logs.csv`; a.click();
+        }
+    </script>
+</body>
+
+</html>
